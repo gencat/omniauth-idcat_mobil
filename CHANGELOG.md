@@ -2,6 +2,9 @@
 
 ## next version:
 
+## Version 0.6.1 (PATCH)
+- Log at debug level and stop logging personal data and credentials (getUserInfo body, access token response and callback params).
+
 ## Version 0.6.0 (MINOR)
 - Bump omniauth dependency to v2.1 series.
 - Force Hashie >= 5.0.0.

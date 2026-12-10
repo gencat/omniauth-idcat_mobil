@@ -89,20 +89,21 @@ module OmniAuth
       # The result of the authentication may have ended in error, or success.
       # In case of success we still have to ask the authentication provider for the access_token.
       # That's what we do in this callback.
+      #
+      # Request params (authorization code, state) are not logged, as they are credentials.
       def callback_phase
-        idcat_log("In `callback_phase` with request params: #{request.params}")
-        idcat_log("Both should be equal otherwise a 'CSRF detected' error is raised: params state[#{request.params["state"]}] =? [#{session["omniauth.state"]}] session state.")
+        idcat_log("In `callback_phase`, error param: #{request.params["error"].inspect}")
+        idcat_log("`callback_phase`, params state matches session state (otherwise 'CSRF detected' is raised): #{request.params["state"] == session["omniauth.state"]}")
         super
       end
 
+      # Neither the getUserInfo body nor the access token response are logged,
+      # as they contain personal data (identifier, name, email...) and credentials.
       def raw_info
-        if @raw_info
-          idcat_log("Access token response was: #{access_token.try(:response)}")
-        else
+        unless @raw_info
           idcat_log("Performing getUserInfo...")
           response= access_token.get(options.user_info_path)
-          result= [:status, :headers, :body].collect { |m| response.send(m) }
-          idcat_log("getUserInfo response status/headers/body: #{result}")
+          idcat_log("getUserInfo response status: #{response.status}")
           @raw_info= response.parsed
           # Logout to avoid problems with IdCat mòbil's cookie session when trying to login again.
           logout_url= URI.join(options.site, "/o/oauth2/logout?token=#{access_token.token}").to_s
@@ -123,7 +124,7 @@ module OmniAuth
       # --------------------------------------------------
 
       def idcat_log(msg)
-        idcat_logger.info("[idcat_mobil] #{msg}")
+        idcat_logger.debug("[idcat_mobil] #{msg}")
       end
 
       def idcat_logger

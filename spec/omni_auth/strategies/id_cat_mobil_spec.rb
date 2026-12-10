@@ -137,6 +137,73 @@ describe OmniAuth::Strategies::IdCatMobil do
     end
   end
 
+  describe "logging" do
+    let(:log_output) { StringIO.new }
+
+    before do
+      user_info_response = instance_double("Response", status: 200, parsed: raw_info_hash, body: raw_info_hash.to_s, headers: {})
+      allow(access_token).to receive(:token).and_return("SECRET_ACCESS_TOKEN")
+      allow(access_token).to receive(:get).with("/serveis-rest/getUserInfo").and_return(user_info_response)
+      allow(access_token).to receive(:get).with(%r{/o/oauth2/logout})
+    end
+
+    def log_with_level(level)
+      strategy.instance_variable_set(:@idcat_logger, Logger.new(log_output, level: level))
+    end
+
+    describe "#raw_info" do
+      it "returns the parsed getUserInfo response" do
+        expect(subject.raw_info).to eq(raw_info_hash)
+      end
+
+      it "logs the response status at debug level" do
+        log_with_level(Logger::DEBUG)
+        subject.raw_info
+
+        expect(log_output.string).to include("getUserInfo response status: 200")
+      end
+
+      it "does not log at info level" do
+        log_with_level(Logger::INFO)
+        subject.raw_info
+
+        expect(log_output.string).to be_empty
+      end
+
+      it "does not log personal data nor the access token" do
+        log_with_level(Logger::DEBUG)
+        2.times { subject.raw_info }
+
+        [uid["identifier"], info["email"], info["name"], "SECRET_ACCESS_TOKEN"].each do |sensitive|
+          expect(log_output.string).not_to include(sensitive)
+        end
+      end
+    end
+
+    describe "#callback_phase" do
+      before do
+        log_with_level(Logger::DEBUG)
+        request = instance_double("Rack::Request", params: { "code" => "SECRET_CODE", "state" => "SECRET_STATE" })
+        allow(strategy).to receive_messages(
+          request: request,
+          session: { "omniauth.state" => "SECRET_STATE" },
+          build_access_token: access_token,
+          env: {}
+        )
+        allow(access_token).to receive_messages(expires?: false, expired?: false)
+        allow(strategy).to receive(:call_app!)
+      end
+
+      it "does not log the request params" do
+        subject.callback_phase
+
+        expect(log_output.string).not_to include("SECRET_CODE")
+        expect(log_output.string).not_to include("SECRET_STATE")
+        expect(log_output.string).to include("params state matches session state (otherwise 'CSRF detected' is raised): true")
+      end
+    end
+  end
+
   def keys_to_sym(hash)
     new_hash = {}
     hash.each_pair do |key, value|
