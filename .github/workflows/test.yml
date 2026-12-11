@@ -9,7 +9,7 @@ on:
   pull_request:
 
 env:
-  RUBY_VERSION: 2.7.5
+  RUBY_VERSION: 3.3.14
 
 jobs:
   test-app:
@@ -51,4 +51,4 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_on: error
-          command: bundle exec rake --backtrace -t
+          command: bundle exec rspec

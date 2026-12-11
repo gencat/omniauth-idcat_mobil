@@ -102,6 +102,48 @@ describe OmniAuth::Strategies::IdCatMobil do
     end
   end
 
+  describe "#raw_info" do
+    let(:access_token) { instance_double(OAuth2::AccessToken, token: "test-token") }
+    let(:response) { instance_double(OAuth2::Response, status: 200, headers: {}, body: "response body", parsed: raw_info_hash) }
+    let(:logger) { instance_double(Logger, info: nil, debug: nil) }
+
+    it "logs the response, returns user information, and logs out" do
+      allow(strategy).to receive(:idcat_logger).and_return(logger)
+      expect(access_token).to receive(:get).with("/serveis-rest/getUserInfo").ordered.and_return(response)
+      expect(access_token).to receive(:get).with("https://identitats-pre.aoc.cat/o/oauth2/logout?token=test-token").ordered
+      expect(logger).to receive(:info).with("[idcat_mobil] getUserInfo response status: 200")
+      expect(logger).to receive(:debug).with('getUserInfo response status/headers/body: [200, {}, "response body"]')
+
+      expect(subject.raw_info).to eq(raw_info_hash)
+    end
+
+    it "returns cached user information when the token has no response" do
+      allow(strategy).to receive(:idcat_logger).and_return(logger)
+      expect(access_token).to receive(:get).with("/serveis-rest/getUserInfo").once.and_return(response)
+      expect(access_token).to receive(:get).with("https://identitats-pre.aoc.cat/o/oauth2/logout?token=test-token").once
+      expect(logger).to receive(:info).with("[idcat_mobil] Access token response.status was: unavailable")
+      expect(logger).to receive(:debug).with("Access token response was: ")
+
+      expect(subject.raw_info).to eq(raw_info_hash)
+      expect(subject.raw_info).to equal(raw_info_hash)
+    end
+
+    context "when the access token exposes a response" do
+      let(:access_token) { double("AccessToken", token: "test-token", response:) }
+
+      it "logs its status when returning cached user information" do
+        allow(strategy).to receive(:idcat_logger).and_return(logger)
+        expect(access_token).to receive(:get).with("/serveis-rest/getUserInfo").once.and_return(response)
+        expect(access_token).to receive(:get).with("https://identitats-pre.aoc.cat/o/oauth2/logout?token=test-token").once
+        expect(logger).to receive(:info).with("[idcat_mobil] Access token response.status was: 200")
+        expect(logger).to receive(:debug).with("Access token response was: #{response}")
+
+        expect(subject.raw_info).to eq(raw_info_hash)
+        expect(subject.raw_info).to equal(raw_info_hash)
+      end
+    end
+  end
+
   describe "uid" do
     before do
       allow(strategy).to receive(:raw_info).and_return(raw_info_hash)
