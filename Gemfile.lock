@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    omniauth-idcat_mobil (0.6.0)
+    omniauth-idcat_mobil (0.6.1)
       hashie (>= 5.0.0)
       omniauth (~> 2.1.2)
       omniauth-oauth2 (>= 1.7.2, < 2.0)

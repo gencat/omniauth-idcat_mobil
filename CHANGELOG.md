@@ -2,6 +2,9 @@
 
 ## next version:
 
+## Version 0.6.1 (MINOR)
+- Security fix to avoid leaking getUserInfo body to the logs.
+
 ## Version 0.6.0 (MINOR)
 - Bump omniauth dependency to v2.1 series.
 - Force Hashie >= 5.0.0.

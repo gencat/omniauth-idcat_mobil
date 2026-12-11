@@ -97,12 +97,16 @@ module OmniAuth
 
       def raw_info
         if @raw_info
-          idcat_log("Access token response was: #{access_token.try(:response)}")
+          token_response= access_token.response if access_token.respond_to?(:response)
+          token_status= token_response.respond_to?(:status) ? token_response.status : "unavailable"
+          idcat_log("Access token response.status was: #{token_status}")
+          idcat_logger.debug("Access token response was: #{token_response}")
         else
           idcat_log("Performing getUserInfo...")
           response= access_token.get(options.user_info_path)
           result= [:status, :headers, :body].collect { |m| response.send(m) }
-          idcat_log("getUserInfo response status/headers/body: #{result}")
+          idcat_logger.debug("getUserInfo response status/headers/body: #{result}")
+          idcat_log("getUserInfo response status: #{response.status}")
           @raw_info= response.parsed
           # Logout to avoid problems with IdCat mòbil's cookie session when trying to login again.
           logout_url= URI.join(options.site, "/o/oauth2/logout?token=#{access_token.token}").to_s
