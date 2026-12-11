@@ -9,7 +9,7 @@ gemspec
 
 group :development, :test do
   gem "byebug"
-  gem "rubocop"
+  gem "rubocop", "~> 1.60.0"
   gem "rubocop-rspec"
 end
 

@@ -129,7 +129,7 @@ describe OmniAuth::Strategies::IdCatMobil do
     end
 
     context "when the access token exposes a response" do
-      let(:access_token) { double("AccessToken", token: "test-token", response: response) }
+      let(:access_token) { double("AccessToken", token: "test-token", response:) }
 
       it "logs its status when returning cached user information" do
         allow(strategy).to receive(:idcat_logger).and_return(logger)
