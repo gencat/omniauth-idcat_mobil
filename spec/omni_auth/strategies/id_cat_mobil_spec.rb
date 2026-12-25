@@ -102,6 +102,105 @@ describe OmniAuth::Strategies::IdCatMobil do
     end
   end
 
+  describe "#callback_phase" do
+    let(:access_token) { instance_double(OAuth2::AccessToken, token: "test-token", expired?: false, expires?: false) }
+    let(:logger) { instance_double(Logger, info: nil, debug: nil) }
+
+    before do
+      allow(OmniAuth).to receive(:logger).and_return(Logger.new(File::NULL))
+      allow(strategy).to receive(:idcat_logger).and_return(logger)
+      allow(strategy).to receive(:build_access_token).and_return(access_token)
+      allow(strategy).to receive(:raw_info).and_return(raw_info_hash)
+    end
+
+    it "does not leak request params or session state to info logs" do
+      env = Rack::MockRequest.env_for(
+        "/users/auth/idcat_mobil/callback?code=secret-auth-code&state=secret-state-token",
+        "rack.session" => { "omniauth.state" => "secret-state-token" }
+      )
+      strategy.instance_variable_set(:@env, env)
+
+      info_messages = []
+      allow(logger).to receive(:info) { |msg| info_messages << msg }
+      expect(logger).to receive(:debug).with("In `callback_phase` with request params: #{strategy.request.params}")
+      expect(logger).to receive(:debug).with(
+        "Both should be equal otherwise a 'CSRF detected' error is raised: params state[secret-state-token] =? [secret-state-token] session state."
+      )
+
+      status, _headers, _body = subject.callback_phase
+
+      expect(status).to eq(200)
+      expect(info_messages).to eq(["[idcat_mobil] In `callback_phase` (state match: true)"])
+      expect(info_messages.join("\n")).not_to include("secret-auth-code")
+      expect(info_messages.join("\n")).not_to include("secret-state-token")
+      expect(env["rack.session"]["omniauth.state"]).to be_nil
+    end
+
+    context "when state does not match session state" do
+      it "logs state mismatch without leaking state values to info logs" do
+        env = Rack::MockRequest.env_for(
+          "/users/auth/idcat_mobil/callback?code=secret-auth-code&state=wrong-state",
+          "rack.session" => { "omniauth.state" => "expected-session-state" }
+        )
+        strategy.instance_variable_set(:@env, env)
+
+        info_messages = []
+        allow(logger).to receive(:info) { |msg| info_messages << msg }
+        expect(logger).to receive(:debug).with("In `callback_phase` with request params: #{strategy.request.params}")
+        expect(logger).to receive(:debug).with(
+          "Both should be equal otherwise a 'CSRF detected' error is raised: params state[wrong-state] =? [expected-session-state] session state."
+        )
+
+        subject.callback_phase
+
+        expect(env["omniauth.error.type"]).to eq(:csrf_detected)
+        expect(info_messages).to eq(["[idcat_mobil] In `callback_phase` (state match: false)"])
+        expect(info_messages.join("\n")).not_to include("secret-auth-code")
+        expect(info_messages.join("\n")).not_to include("wrong-state")
+        expect(info_messages.join("\n")).not_to include("expected-session-state")
+      end
+    end
+
+    context "when state is missing from both request params and session" do
+      it "reports state match as false and triggers csrf_detected" do
+        env = Rack::MockRequest.env_for(
+          "/users/auth/idcat_mobil/callback?code=secret-auth-code",
+          "rack.session" => {}
+        )
+        strategy.instance_variable_set(:@env, env)
+
+        info_messages = []
+        allow(logger).to receive(:info) { |msg| info_messages << msg }
+
+        subject.callback_phase
+
+        expect(env["omniauth.error.type"]).to eq(:csrf_detected)
+        expect(info_messages).to eq(["[idcat_mobil] In `callback_phase` (state match: false)"])
+        expect(info_messages.join("\n")).not_to include("secret-auth-code")
+      end
+    end
+
+    context "when state param is not a string" do
+      it "reports state match as false without raising and triggers csrf_detected" do
+        env = Rack::MockRequest.env_for(
+          "/users/auth/idcat_mobil/callback?code=secret-auth-code&state[]=expected-session-state",
+          "rack.session" => { "omniauth.state" => "expected-session-state" }
+        )
+        strategy.instance_variable_set(:@env, env)
+
+        info_messages = []
+        allow(logger).to receive(:info) { |msg| info_messages << msg }
+
+        subject.callback_phase
+
+        expect(env["omniauth.error.type"]).to eq(:csrf_detected)
+        expect(info_messages).to eq(["[idcat_mobil] In `callback_phase` (state match: false)"])
+        expect(info_messages.join("\n")).not_to include("secret-auth-code")
+        expect(info_messages.join("\n")).not_to include("expected-session-state")
+      end
+    end
+  end
+
   describe "#raw_info" do
     let(:access_token) { instance_double(OAuth2::AccessToken, token: "test-token") }
     let(:response) { instance_double(OAuth2::Response, status: 200, headers: {}, body: "response body", parsed: raw_info_hash) }

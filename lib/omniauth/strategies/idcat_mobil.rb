@@ -90,8 +90,11 @@ module OmniAuth
       # In case of success we still have to ask the authentication provider for the access_token.
       # That's what we do in this callback.
       def callback_phase
-        idcat_log("In `callback_phase` with request params: #{request.params}")
-        idcat_log("Both should be equal otherwise a 'CSRF detected' error is raised: params state[#{request.params["state"]}] =? [#{session["omniauth.state"]}] session state.")
+        idcat_log("In `callback_phase` (state match: #{state_match?})")
+        idcat_logger.debug("In `callback_phase` with request params: #{request.params}")
+        idcat_logger.debug(
+          "Both should be equal otherwise a 'CSRF detected' error is raised: params state[#{request.params["state"]}] =? [#{session["omniauth.state"]}] session state."
+        )
         super
       end
 
@@ -132,6 +135,15 @@ module OmniAuth
 
       def idcat_logger
         @idcat_logger||= defined?(Rails.logger) ? Rails.logger : Logger.new($stdout, progname: "idcat_mobil")
+      end
+
+      def state_match?
+        params_state = request.params["state"]
+        session_state = session["omniauth.state"]
+        return false unless params_state.is_a?(String) && !params_state.empty?
+        return false unless session_state.is_a?(String)
+
+        Rack::Utils.secure_compare(params_state, session_state)
       end
     end
   end
